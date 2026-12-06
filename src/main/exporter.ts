@@ -7,7 +7,7 @@ import { extname } from 'node:path'
 import { convertWithSips, type ExportSink } from './appFiles.ts'
 import type { ExportOptions, ExportSkipped } from '../shared/types.ts'
 
-/** What an export needs to know about a photo. `takenAt` is the capture time (after clock correction). */
+/** What an export needs to know about a photo. `takenAt` is the capture time. */
 export interface ExportPhoto {
   id: number
   path: string

@@ -13,10 +13,8 @@ export interface Photo {
   fileName: string
   ext: string
   size: number
-  /** Local capture time 'YYYY-MM-DDTHH:MM:SS' after any clock correction; null if unknown. */
+  /** Local capture time 'YYYY-MM-DDTHH:MM:SS' the photo records; null if unknown. */
   takenAt: string | null
-  /** What the camera recorded, when a clock correction changed it. */
-  takenAtRaw: string | null
   dateSource: 'exif' | 'unknown'
   width: number | null
   height: number | null
@@ -120,26 +118,6 @@ export interface FaceProgress {
   done: number
   total: number
   error?: string
-}
-
-export interface ClockCorrection {
-  id: number
-  camera: string
-  /** Applies to photos whose camera-recorded time is before this (null = all photos from the camera). */
-  appliesBefore: string | null
-  offsetYears: number
-  offsetSeconds: number
-  photoCount: number
-}
-
-export interface ClockSuggestion {
-  key: string
-  camera: string
-  offsetYears: number
-  appliesBefore: string | null
-  photoCount: number
-  /** Folder names whose dates disagree with the camera, e.g. "08.25.sail_amsterdam". */
-  evidence: string[]
 }
 
 export interface PhotoFilter {
@@ -345,14 +323,6 @@ export interface Api {
   setMinBurstSize(n: number): Promise<boolean>
   revealInFinder(id: number): Promise<void>
   setFavorite(photoIds: number[], favorite: boolean): Promise<void>
-
-  getClockSuggestions(): Promise<ClockSuggestion[]>
-  applyClockSuggestion(key: string): Promise<void>
-  dismissClockSuggestion(key: string): Promise<void>
-  listClockCorrections(): Promise<ClockCorrection[]>
-  addClockCorrection(c: Omit<ClockCorrection, 'id' | 'photoCount'>): Promise<void>
-  removeClockCorrection(id: number): Promise<void>
-  listCameras(): Promise<string[]>
 
   listAlbums(): Promise<Album[]>
   createAlbum(name: string, parentId: number | null): Promise<Album>

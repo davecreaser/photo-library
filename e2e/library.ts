@@ -1,5 +1,5 @@
 // A synthetic photo library for end-to-end tests, shaped like a real camera
-// library (wrong camera clock, trips split over days, duplicates, a private
+// library (a camera clock that was wrong, trips split over days, duplicates, a private
 // folder, undated scans) but with generated images: no personal photos.
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -24,11 +24,12 @@ export interface Library {
 
 export async function createLibrary(): Promise<Library> {
   const root = mkdtempSync(join(tmpdir(), 'pl-e2e-lib-'))
-  // The camera clock was a year behind until mid-2026: these folders say 2025, the camera says 2024.
+  // The camera clock was a year behind until mid-2026: these folders say 2025, the photos say 2024
+  // (the app shows what the photo records).
   for (let i = 0; i < 4; i++) await photo(join(root, 'fuji/trips/08.25.sail_amsterdam', `DSCF01${i}.JPG`), `2024:08:24 1${i}:00:00`)
   for (let i = 0; i < 3; i++) await photo(join(root, 'fuji/trips/12.25.poland', `DSCF02${i}.JPG`), `2024:12:13 1${i}:00:00`)
   await photo(join(root, 'fuji/unsorted/DSCF0300.JPG'), '2025:06:20 10:00:00')
-  // After the clock was fixed. A holiday whose days are > 18h apart: three automatic events.
+  // After the clock was set right. A holiday whose days are > 18h apart: three automatic events.
   await photo(join(root, 'fuji/unsorted/DSCF0400.JPG'), '2026:07:31 10:00:00')
   await photo(join(root, 'fuji/unsorted/DSCF0401.JPG'), '2026:08:02 10:00:00')
   await photo(join(root, 'fuji/unsorted/DSCF0402.JPG'), '2026:08:04 10:00:00')

@@ -284,42 +284,63 @@ test('photos that disappear are hidden, and can be forgotten without touching fi
   await cleanup(root, db)
 })
 
-test('suggests and applies the camera clock fix, virtually', async () => {
-  const { root, photos, appData } = await setup('pl-clock-')
-  await makePhoto(join(photos, 'trips', '08.25.sail_amsterdam', 'a.jpg'), '2024:08:24 10:00:00', 'Fujifilm X-T50')
-  await makePhoto(join(photos, 'trips', '12.25.poland', 'b.jpg'), '2024:12:13 10:00:00', 'Fujifilm X-T50')
-  await makePhoto(join(photos, 'unsorted', 'c.jpg'), '2025:06:20 10:00:00', 'Fujifilm X-T50')
-  await makePhoto(join(photos, 'unsorted', 'd.jpg'), '2026:07:03 10:00:00', 'Fujifilm X-T50')
-  const before = await snapshot(photos)
-  protectedNow = [photos]
-  const db = new LibraryDb(join(appData, 'library.db'))
-  const organiser = new Organiser(db)
-  await scan(db, photos)
-  assert.equal(db.queryPhotos({ text: 'august 2025' }).total, 0)
+test('v8 -> v9: clock corrections are dropped, dates become what the photo records, organisation kept', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pl-v9-'))
+  const file = join(dir, 'library.db')
+  let db = new LibraryDb(file)
+  db.setSetting('basePath', '/p')
+  const meta = (path: string, takenAt: string) =>
+    ({ path, size: 1, mtimeMs: 1, takenAt, width: null, height: null, orientation: null, camera: 'X-T50', lat: null, lon: null }) as const
+  db.recordFile(meta('/p/a.jpg', '2024-08-24T10:00:00'), 'ha', 1)
+  db.recordFile(meta('/p/b.jpg', '2026-07-03T10:00:00'), 'hb', 1)
+  const [a, b] = db.queryPhotos({}).photos.sort((x, y) => x.fileName.localeCompare(y.fileName))
+  const album = db.createAlbum('Sail', null)
+  db.addToAlbum(album.id, [a.id])
+  db.addTag([a.id], 'boat')
+  const [face] = db.saveFaces(a.id, [{ x: 0, y: 0, w: 0.1, h: 0.1, score: 0.9, embedding: null }], 1)
+  db.confirmFaces([face], db.personNamed('Jake'))
+  db.setSetting('ignoredFolders', JSON.stringify(['private']))
+  db.close()
 
-  const [s] = organiser.suggestions()
-  assert.equal(s.offsetYears, 1)
-  assert.equal(s.photoCount, 3)
-  organiser.applySuggestion(s.key)
-  assert.deepEqual(organiser.suggestions(), [], 'applied suggestions disappear')
+  // Recreate v8: the raw column, a correction already applied to a, and a dismissed suggestion.
+  const raw = new DatabaseSync(file)
+  raw.exec(`
+    ALTER TABLE photos ADD COLUMN taken_at_raw TEXT;
+    UPDATE photos SET taken_at_raw = taken_at;
+    UPDATE photos SET taken_at = '2025-08-24T10:00:00' WHERE id = ${a.id};
+    CREATE INDEX photos_camera ON photos (camera, taken_at_raw);
+    CREATE TABLE clock_corrections (id INTEGER PRIMARY KEY, camera TEXT NOT NULL, applies_before TEXT,
+      offset_years INTEGER NOT NULL DEFAULT 0, offset_seconds INTEGER NOT NULL DEFAULT 0, created_at TEXT);
+    INSERT INTO clock_corrections (camera, applies_before, offset_years) VALUES ('X-T50', '2026-07-01T00:00:00', 1);
+    INSERT INTO settings (key, value) VALUES ('dismissedClockSuggestions', '["X-T50|2|all"]');
+    PRAGMA user_version = 8;
+  `)
+  raw.close()
 
-  const sail = db.queryPhotos({ text: 'august 2025' }).photos
-  assert.equal(sail.length, 1)
-  assert.equal(sail[0].takenAt, '2025-08-24T10:00:00')
-  assert.equal(sail[0].takenAtRaw, '2024-08-24T10:00:00')
-  assert.equal(db.queryPhotos({ text: 'june 2026' }).total, 1, '2025-06 became 2026-06')
-  assert.equal(db.queryPhotos({ text: 'july 2026' }).total, 1, 'after the fix: unchanged')
-
-  const suggested = organiser.listSuggestions()
-  assert.ok(suggested.some((e) => e.name === 'Sail Amsterdam') && suggested.some((e) => e.name === 'Poland'))
-  const album = organiser.acceptSuggestions([suggested.find((e) => e.name === 'Poland')!.id], 'Poland 2025')
-  assert.equal(db.queryPhotos({ albumId: album.id }).total, 1)
-
-  // Undo restores the camera's dates.
-  organiser.removeCorrection(organiser.listCorrections()[0].id)
-  assert.equal(db.queryPhotos({ text: 'august 2025' }).total, 0)
-  assert.deepEqual(await snapshot(photos), before, 'no EXIF was written')
-  await cleanup(root, db)
+  db = new LibraryDb(file)
+  const after = new Map(db.queryPhotos({}).photos.map((p) => [p.id, p.takenAt]))
+  assert.equal(after.get(a.id), '2024-08-24T10:00:00', 'the photo’s own date, no longer corrected')
+  assert.equal(after.get(b.id), '2026-07-03T10:00:00')
+  assert.deepEqual(
+    db.listAlbums().map((x) => [x.name, x.photoCount]),
+    [['Sail', 1]]
+  )
+  assert.deepEqual(
+    db.listTags().map((t) => t.name),
+    ['boat']
+  )
+  assert.deepEqual(
+    db.listPeople().map((p) => p.name),
+    ['Jake']
+  )
+  assert.equal(db.getSetting('ignoredFolders'), JSON.stringify(['private']))
+  assert.equal(db.getSetting('dismissedClockSuggestions'), null)
+  db.close()
+  const check = new DatabaseSync(file)
+  assert.equal(check.prepare("SELECT count(*) AS n FROM pragma_table_info('photos') WHERE name = 'taken_at_raw'").get()!.n, 0)
+  assert.equal(check.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('clock_corrections', 'photos_camera')").get()!.n, 0)
+  check.close()
+  await rm(dir, { recursive: true, force: true })
 })
 
 test('ignore rules: folder names anywhere, folder paths from the base, case-insensitive, only below the base', () => {

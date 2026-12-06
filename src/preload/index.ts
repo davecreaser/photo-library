@@ -88,14 +88,6 @@ const api: Api = {
   getMinBurstSize: () => ipcRenderer.invoke('suggestions:getMin'),
   setMinBurstSize: (n) => ipcRenderer.invoke('suggestions:setMin', n),
 
-  getClockSuggestions: () => ipcRenderer.invoke('clock:suggestions'),
-  applyClockSuggestion: (key) => ipcRenderer.invoke('clock:apply', key),
-  dismissClockSuggestion: (key) => ipcRenderer.invoke('clock:dismiss', key),
-  listClockCorrections: () => ipcRenderer.invoke('clock:list'),
-  addClockCorrection: (c) => ipcRenderer.invoke('clock:add', c),
-  removeClockCorrection: (id) => ipcRenderer.invoke('clock:remove', id),
-  listCameras: () => ipcRenderer.invoke('clock:cameras'),
-
   listAlbums: () => ipcRenderer.invoke('albums:list'),
   createAlbum: (name, parentId) => ipcRenderer.invoke('albums:create', name, parentId),
   renameAlbum: (id, name) => ipcRenderer.invoke('albums:rename', id, name),

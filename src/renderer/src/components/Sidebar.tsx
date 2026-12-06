@@ -22,7 +22,6 @@ interface Props {
   onNavigate: (v: View) => void
   onChangeBase: () => void
   onAlbumsChanged: () => void
-  onShowCorrections: () => void
   onShowIgnored: () => void
   onShowBestOf: () => void
   assistantStatus: AssistantStatus | null
@@ -45,7 +44,6 @@ export function Sidebar({
   onNavigate,
   onChangeBase,
   onAlbumsChanged,
-  onShowCorrections,
   onShowIgnored,
   onShowBestOf,
   assistantStatus,
@@ -360,9 +358,6 @@ export function Sidebar({
       </section>
 
       <footer className="sidebar-footer">
-        <button className="link" onClick={onShowCorrections}>
-          Camera date corrections…
-        </button>
         <button className="link" onClick={onShowIgnored}>
           Ignored folders…
         </button>

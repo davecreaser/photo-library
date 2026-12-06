@@ -553,7 +553,7 @@ input:focus {
   margin-top: 20px;
 }
 
-/* Step 1: events, favourites, clock corrections */
+/* Step 1: events, favourites */
 .title-block {
   display: flex;
   flex-direction: column;
@@ -587,26 +587,6 @@ button.primary-small {
   color: #ffd257;
   font-size: 14px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-}
-
-.banner {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  margin: 12px 18px 0;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: #2b2a1f;
-  border: 1px solid #5a5226;
-  line-height: 1.45;
-}
-.banner-text {
-  flex: 1;
-}
-.banner-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .events-hint {

@@ -10,13 +10,12 @@ import { basename, extname, relative, dirname, sep } from 'node:path'
 import { parseSearch, splitSearch, type SearchPlan } from '../shared/search.ts'
 import type { Album, FaceGroup, Person, PersonFace, Photo, PhotoDetails, PhotoFilter, PhotoPage, Tag, TimelineMonth } from '../shared/types.ts'
 import type { FaceVector, KnownPerson } from './faceGroups.ts'
-import { correctedTime, correctionApplies, type Correction } from './dates.ts'
 import type { EventGroup } from './events.ts'
 import { VECTOR_SCHEMA, VectorStore } from './vectorStore.ts'
 import type { BestOfPhoto } from './bestOf.ts'
 import { qualityScore } from './quality.ts'
 
-const SCHEMA_VERSION = 8
+const SCHEMA_VERSION = 9
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -26,8 +25,7 @@ CREATE TABLE IF NOT EXISTS photos (
   -- SHA-256 of the file contents. NULL only briefly, for rows migrated from v1 until rescanned.
   hash TEXT UNIQUE,
   size INTEGER NOT NULL,
-  -- What the camera recorded, and the time after clock corrections (what we show/search).
-  taken_at_raw TEXT,
+  -- Capture time the photo records (local, 'YYYY-MM-DDTHH:MM:SS'); NULL if unknown.
   taken_at TEXT,
   width INTEGER,
   height INTEGER,
@@ -45,7 +43,6 @@ CREATE TABLE IF NOT EXISTS photos (
   present INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS photos_taken_at ON photos (taken_at);
-CREATE INDEX IF NOT EXISTS photos_camera ON photos (camera, taken_at_raw);
 
 CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY,
@@ -162,14 +159,6 @@ CREATE TABLE IF NOT EXISTS photo_quality (
   exposure REAL
 );
 
-CREATE TABLE IF NOT EXISTS clock_corrections (
-  id INTEGER PRIMARY KEY,
-  camera TEXT NOT NULL,
-  applies_before TEXT,
-  offset_years INTEGER NOT NULL DEFAULT 0,
-  offset_seconds INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
 ${VECTOR_SCHEMA}`
 
 type Row = Record<string, unknown>
@@ -224,7 +213,6 @@ export interface PhotoForOrganising {
   id: number
   camera: string | null
   takenAt: string | null
-  takenAtRaw: string | null
   favorite: boolean
   /** Folders of present copies, relative to the base folder, "/"-separated on every OS. */
   dirs: string[]
@@ -237,7 +225,6 @@ const PHOTO_COLUMNS = `p.*, f.path AS path, COALESCE(p.favorite, 0) AS is_favori
 function toPhoto(r: Row): Photo {
   const path = r.path as string
   const takenAt = (r.taken_at as string) ?? null
-  const raw = (r.taken_at_raw as string) ?? null
   return {
     id: r.id as number,
     path,
@@ -245,8 +232,7 @@ function toPhoto(r: Row): Photo {
     ext: extname(path).toLowerCase(),
     size: r.size as number,
     takenAt,
-    takenAtRaw: raw !== takenAt ? raw : null,
-    dateSource: raw ? 'exif' : 'unknown',
+    dateSource: takenAt ? 'exif' : 'unknown',
     width: (r.width as number) ?? null,
     height: (r.height as number) ?? null,
     camera: (r.camera as string) ?? null,
@@ -258,7 +244,6 @@ function toPhoto(r: Row): Photo {
 
 export class LibraryDb {
   private db: DatabaseSync
-  private correctionsCache: Correction[] | null = null
   /** Content vectors (spec 0002). */
   readonly vectors: VectorStore
 
@@ -286,6 +271,16 @@ export class LibraryDb {
         this.db.exec('ALTER TABLE photos ADD COLUMN faces_version INTEGER')
       }
       this.db.exec(SCHEMA)
+      // v8 -> v9: clock corrections removed (ADR 0012). Dates are what the photo records.
+      if (this.db.prepare("SELECT 1 FROM pragma_table_info('photos') WHERE name = 'taken_at_raw'").get()) {
+        this.db.exec(`
+          UPDATE photos SET taken_at = taken_at_raw;
+          DROP INDEX IF EXISTS photos_camera;
+          ALTER TABLE photos DROP COLUMN taken_at_raw;
+          DROP TABLE IF EXISTS clock_corrections;
+          DELETE FROM settings WHERE key = 'dismissedClockSuggestions';
+        `)
+      }
       // v7 -> v8: albums.made_by (spec 0008).
       if (!this.db.prepare("SELECT 1 FROM pragma_table_info('albums') WHERE name = 'made_by'").get()) {
         this.db.exec('ALTER TABLE albums ADD COLUMN made_by TEXT')
@@ -301,8 +296,8 @@ export class LibraryDb {
         // with its file as a location. mtime 0 forces the next scan to fingerprint it; photos
         // that turn out to be copies of each other are then merged, keeping all albums/tags.
         this.db.exec(`
-          INSERT INTO photos (id, hash, size, taken_at_raw, taken_at, width, height, orientation, camera, lat, lon, present)
-            SELECT id, NULL, size, CASE WHEN date_source = 'exif' THEN taken_at END, CASE WHEN date_source = 'exif' THEN taken_at END,
+          INSERT INTO photos (id, hash, size, taken_at, width, height, orientation, camera, lat, lon, present)
+            SELECT id, NULL, size, CASE WHEN date_source = 'exif' THEN taken_at END,
                    width, height, orientation, camera, lat, lon, 1 - missing FROM photos_v1;
           INSERT INTO files (photo_id, path, size, mtime_ms, missing, last_seen_scan)
             SELECT id, path, size, 0, missing, last_seen_scan FROM photos_v1;
@@ -419,13 +414,9 @@ export class LibraryDb {
            ON CONFLICT (path) DO UPDATE SET photo_id = excluded.photo_id, size = excluded.size, mtime_ms = excluded.mtime_ms, missing = 0, last_seen_scan = excluded.last_seen_scan`
         )
         .run(photoId, meta.path, meta.size, meta.mtimeMs, scanId)
-      this.correctionsCache ??= this.corrections()
-      const takenAt = correctedTime(meta.takenAt, meta.camera, this.correctionsCache)
       this.db
-        .prepare(
-          'UPDATE photos SET size = ?, taken_at_raw = ?, taken_at = ?, width = ?, height = ?, orientation = ?, camera = ?, lat = ?, lon = ?, present = 1 WHERE id = ?'
-        )
-        .run(meta.size, meta.takenAt, takenAt, meta.width, meta.height, meta.orientation, meta.camera, meta.lat, meta.lon, photoId)
+        .prepare('UPDATE photos SET size = ?, taken_at = ?, width = ?, height = ?, orientation = ?, camera = ?, lat = ?, lon = ?, present = 1 WHERE id = ?')
+        .run(meta.size, meta.takenAt, meta.width, meta.height, meta.orientation, meta.camera, meta.lat, meta.lon, photoId)
       return outcome
     })
   }
@@ -514,19 +505,9 @@ export class LibraryDb {
     return this.transaction(() => this.deletePhotosWhere('present = 0'))
   }
 
-  /** Recomputes what depends on locations and settings: presence and corrected dates. */
+  /** Recomputes what depends on locations: whether each photo has a copy on disk. */
   refreshDerived(): void {
-    const corrections = this.corrections()
-    const photos = this.db.prepare('SELECT id, camera, taken_at_raw FROM photos').all() as Row[]
-    const present = new Set((this.db.prepare('SELECT DISTINCT photo_id FROM files WHERE missing = 0').all() as Row[]).map((f) => f.photo_id as number))
-    const update = this.db.prepare('UPDATE photos SET present = ?, taken_at = ? WHERE id = ?')
-    this.transaction(() => {
-      for (const p of photos) {
-        const id = p.id as number
-        const taken = correctedTime((p.taken_at_raw as string) ?? null, (p.camera as string) ?? null, corrections)
-        update.run(present.has(id) ? 1 : 0, taken, id)
-      }
-    })
+    this.db.exec('UPDATE photos SET present = EXISTS (SELECT 1 FROM files f WHERE f.photo_id = photos.id AND f.missing = 0)')
   }
 
   counts(): { photoCount: number; missingCount: number; favoriteCount: number; undatedCount: number } {
@@ -749,9 +730,9 @@ export class LibraryDb {
     return rows.map((r) => ({ year: r.year as string, month: r.month as string, count: r.count as number }))
   }
 
-  /** Present photos with their folders, for event detection and clock-error detection. */
+  /** Present photos with their folders, for event detection. */
   photosForOrganising(basePath: string): PhotoForOrganising[] {
-    const rows = this.db.prepare('SELECT id, camera, taken_at, taken_at_raw, COALESCE(favorite, 0) AS fav FROM photos WHERE present = 1').all() as Row[]
+    const rows = this.db.prepare('SELECT id, camera, taken_at, COALESCE(favorite, 0) AS fav FROM photos WHERE present = 1').all() as Row[]
     const dirs = new Map<number, string[]>()
     for (const f of this.db.prepare('SELECT photo_id, path FROM files WHERE missing = 0').all() as Row[]) {
       const id = f.photo_id as number
@@ -766,7 +747,6 @@ export class LibraryDb {
       id: r.id as number,
       camera: (r.camera as string) ?? null,
       takenAt: (r.taken_at as string) ?? null,
-      takenAtRaw: (r.taken_at_raw as string) ?? null,
       favorite: !!r.fav,
       dirs: dirs.get(r.id as number) ?? []
     }))
@@ -1265,43 +1245,6 @@ export class LibraryDb {
 
   deleteEventGroup(id: number): void {
     this.db.prepare('DELETE FROM event_groups WHERE id = ?').run(id)
-  }
-
-  // --- clock corrections ---
-
-  corrections(): (Correction & { id: number })[] {
-    const rows = this.db.prepare('SELECT * FROM clock_corrections ORDER BY id').all() as Row[]
-    return rows.map((r) => ({
-      id: r.id as number,
-      camera: r.camera as string,
-      appliesBefore: (r.applies_before as string) ?? null,
-      offsetYears: r.offset_years as number,
-      offsetSeconds: r.offset_seconds as number
-    }))
-  }
-
-  correctionPhotoCount(c: Correction): number {
-    const rows = this.db.prepare('SELECT camera, taken_at_raw FROM photos WHERE present = 1 AND camera = ?').all(c.camera) as Row[]
-    return rows.filter((r) => correctionApplies(c, r.camera as string, (r.taken_at_raw as string) ?? null)).length
-  }
-
-  addCorrection(c: Correction): void {
-    this.correctionsCache = null
-    // One correction per camera and period; a new one replaces an identical-range one.
-    this.db.prepare('DELETE FROM clock_corrections WHERE camera = ? AND applies_before IS ?').run(c.camera, c.appliesBefore)
-    this.db
-      .prepare('INSERT INTO clock_corrections (camera, applies_before, offset_years, offset_seconds) VALUES (?, ?, ?, ?)')
-      .run(c.camera, c.appliesBefore, c.offsetYears, c.offsetSeconds)
-  }
-
-  removeCorrection(id: number): void {
-    this.correctionsCache = null
-    this.db.prepare('DELETE FROM clock_corrections WHERE id = ?').run(id)
-  }
-
-  cameras(): string[] {
-    const rows = this.db.prepare('SELECT DISTINCT camera FROM photos WHERE present = 1 AND camera IS NOT NULL ORDER BY camera').all() as Row[]
-    return rows.map((r) => r.camera as string)
   }
 
   // --- albums (virtual folders) ---

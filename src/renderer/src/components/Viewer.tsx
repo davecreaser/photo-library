@@ -95,7 +95,6 @@ export function Viewer({ photos, index, albums, tags, people, reason, onIndexCha
         </div>
         {reason && <p className="best-of-reason">{reason}</p>}
         {photo.dateSource === 'unknown' && <p className="hint">The photo has no date in it (e.g. a scan or a download).</p>}
-        {photo.takenAtRaw && <p className="hint">Date corrected for the camera’s clock. The camera recorded {formatDateTime(photo.takenAtRaw)}.</p>}
         <dl>
           <dt>File</dt>
           <dd className="path" title={photo.path}>

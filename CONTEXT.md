@@ -33,19 +33,11 @@ _Avoid_: delete, remove (when talking about photos)
 ### Time
 
 **Capture time**:
-When the photo was taken, as shown and searched: the recorded time after any clock correction.
-_Avoid_: date, timestamp, created date
-
-**Recorded time**:
-The time the camera wrote into the photo, which may be wrong if the camera's clock was.
-_Avoid_: EXIF date, original date
-
-**Clock correction**:
-A rule that shifts the recorded times of one camera's photos (optionally only those before a date) to give their capture times.
-_Avoid_: time fix, date offset
+When the photo was taken, as shown and searched: the time the camera wrote into the photo, taken as it is (ADR 0012).
+_Avoid_: date, timestamp, created date, EXIF date
 
 **Undated photo**:
-A photo with no recorded time (e.g. a scan or a download). Never given a guessed date.
+A photo with no capture time in it (e.g. a scan or a download). Never given a guessed date.
 
 ### Organising
 

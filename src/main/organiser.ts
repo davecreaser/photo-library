@@ -1,11 +1,10 @@
-// Automatic organisation on top of the database: suggested albums (spec 0001) and
-// clock-correction suggestions. Detected groups are cached and recomputed after scans or corrections.
+// Automatic organisation on top of the database: suggested albums (spec 0001).
+// Detected groups are cached and recomputed after scans.
 import type { LibraryDb } from './db.ts'
-import { detectClockErrors, type Suggestion } from './dates.ts'
 import { applyGroups, detectEvents, type DetectedEvent } from './events.ts'
 import { DEFAULT_MIN_BURST, isCandidate, parseMinBurstSize, selectSuggestions } from './suggestions.ts'
 import { computeOffers, withoutOffered, type Offer } from './newPhotos.ts'
-import type { Album, AlbumOffer, ClockCorrection, ClockSuggestion, DismissedSuggestion, SuggestedAlbum } from '../shared/types.ts'
+import type { Album, AlbumOffer, DismissedSuggestion, SuggestedAlbum } from '../shared/types.ts'
 
 export class Organiser {
   private db: LibraryDb
@@ -222,54 +221,5 @@ export class Organiser {
       else if (group && selectSuggestions([group], min, [], albums).length === 0) note = 'in-album'
       return { ...d, note }
     })
-  }
-
-  // --- clock corrections ---
-
-  private dismissed(): string[] {
-    return JSON.parse(this.db.getSetting('dismissedClockSuggestions') ?? '[]') as string[]
-  }
-
-  private allSuggestions(): (Suggestion & { key: string })[] {
-    const photos = this.db
-      .photosForOrganising(this.basePath())
-      .filter((p) => p.takenAtRaw)
-      .map((p) => ({ camera: p.camera, raw: p.takenAtRaw!, dirs: p.dirs }))
-    return detectClockErrors(photos).map((s) => ({ ...s, key: `${s.camera}|${s.offsetYears}|${s.appliesBefore ?? 'all'}` }))
-  }
-
-  suggestions(): ClockSuggestion[] {
-    const dismissed = new Set(this.dismissed())
-    const existing = this.db.corrections()
-    return this.allSuggestions()
-      .filter((s) => !dismissed.has(s.key))
-      .filter((s) => !existing.some((c) => c.camera === s.camera && c.appliesBefore === s.appliesBefore && c.offsetYears === s.offsetYears))
-      .map(({ key, camera, offsetYears, appliesBefore, photoCount, evidence }) => ({ key, camera, offsetYears, appliesBefore, photoCount, evidence }))
-  }
-
-  applySuggestion(key: string): void {
-    const s = this.allSuggestions().find((s) => s.key === key)
-    if (!s) return
-    this.addCorrection({ camera: s.camera, appliesBefore: s.appliesBefore, offsetYears: s.offsetYears, offsetSeconds: s.offsetSeconds })
-  }
-
-  dismissSuggestion(key: string): void {
-    this.db.setSetting('dismissedClockSuggestions', JSON.stringify([...new Set([...this.dismissed(), key])]))
-  }
-
-  listCorrections(): ClockCorrection[] {
-    return this.db.corrections().map((c) => ({ ...c, photoCount: this.db.correctionPhotoCount(c) }))
-  }
-
-  addCorrection(c: Omit<ClockCorrection, 'id' | 'photoCount'>): void {
-    this.db.addCorrection(c)
-    this.db.refreshDerived()
-    this.invalidate()
-  }
-
-  removeCorrection(id: number): void {
-    this.db.removeCorrection(id)
-    this.db.refreshDerived()
-    this.invalidate()
   }
 }

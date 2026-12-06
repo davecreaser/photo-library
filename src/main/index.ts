@@ -27,7 +27,6 @@ import type {
   BestOfSource,
   ProposalEvent,
   ProposalShow,
-  ClockCorrection,
   ExportOptions,
   ExportResult,
   ExportSource,
@@ -433,14 +432,6 @@ function registerIpc(): void {
   ipcMain.handle('offers:undoDecline', (_e, id: number, ids: number[]) => organiser.undoDeclineOffer(id, ids))
   ipcMain.handle('suggestions:getMin', () => organiser.getMinBurstSize())
   ipcMain.handle('suggestions:setMin', (_e, n: number) => organiser.setMinBurstSize(n))
-
-  ipcMain.handle('clock:suggestions', () => organiser.suggestions())
-  ipcMain.handle('clock:apply', (_e, key: string) => organiser.applySuggestion(key))
-  ipcMain.handle('clock:dismiss', (_e, key: string) => organiser.dismissSuggestion(key))
-  ipcMain.handle('clock:list', () => organiser.listCorrections())
-  ipcMain.handle('clock:add', (_e, c: Omit<ClockCorrection, 'id' | 'photoCount'>) => organiser.addCorrection(c))
-  ipcMain.handle('clock:remove', (_e, id: number) => organiser.removeCorrection(id))
-  ipcMain.handle('clock:cameras', () => db.cameras())
 
   ipcMain.handle('albums:list', () => db.listAlbums())
   ipcMain.handle('albums:create', (_e, name: string, parentId: number | null) => db.createAlbum(name, parentId))

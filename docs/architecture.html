@@ -1112,13 +1112,12 @@
           <article class="step">
             <div class="no">3<small>TIME</small></div>
             <div class="body">
-              <h3>When it was really taken <span class="files">metadata.ts · dates.ts · organiser.ts</span></h3>
+              <h3>When it was taken <span class="files">metadata.ts</span></h3>
               <p>
-                EXIF gives the recorded time, which has no time zone. Cameras are often wrong: one was a year behind until it was fixed. The organiser compares
-                capture times with dated folder names like <code>08.25.sail_amsterdam</code>, suggests a correction per camera, and stores it in
-                <code>clock_corrections</code>. The capture time is derived from that, so corrections never stack, and the files are never edited.
+                EXIF gives the capture time, which has no time zone, and the app takes it as it is. A photo without one is undated, never given a guessed date.
+                A camera whose clock was wrong is fixed in the files, outside the app (ADR 0012); the app never edits them.
               </p>
-              <div class="facts"><span class="fact">taken_at_raw → taken_at</span><span class="fact amber">EXIF never rewritten</span></div>
+              <div class="facts"><span class="fact">DateTimeOriginal → taken_at</span><span class="fact amber">EXIF never rewritten</span></div>
             </div>
           </article>
 
@@ -1234,8 +1233,7 @@
             <svg viewBox="0 0 960 420" role="img" aria-labelledby="dm-t dm-d">
               <title id="dm-t">Data model</title>
               <desc id="dm-d">
-                The files table points at photos by hash. Albums, tags, decisions, faces, content vectors, quality and clock corrections all attach to the
-                photo.
+                The files table points at photos by hash. Albums, tags, decisions, faces, content vectors and quality all attach to the photo.
               </desc>
               <defs>
                 <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -1254,10 +1252,9 @@
               <rect class="box-fuji" x="330" y="112" width="250" height="198" rx="6" />
               <text class="t-title" x="350" y="142">photos</text>
               <text class="t-mono" x="350" y="168">hash (SHA-256)</text>
-              <text class="t-mono" x="350" y="188">taken_at_raw · camera</text>
+              <text class="t-mono" x="350" y="188">taken_at · camera</text>
               <text class="t-mono" x="350" y="208">favorite</text>
-              <text class="t-mono txt-fuji" x="350" y="236">taken_at derived</text>
-              <text class="t-mono txt-fuji" x="350" y="256">present derived</text>
+              <text class="t-mono txt-fuji" x="350" y="236">present derived</text>
               <text class="t-small" x="350" y="288">refreshDerived() after scans</text>
 
               <path class="line" d="M582 160 C620 160, 620 72, 650 72" />
@@ -1279,16 +1276,15 @@
               <text class="t-mono" x="668" y="254">photo_quality</text>
 
               <rect class="box" x="650" y="290" width="290" height="112" rx="6" />
-              <text class="t-label" x="668" y="312">CORRECTIONS AND SETTINGS</text>
-              <text class="t-mono" x="668" y="336">clock_corrections</text>
-              <text class="t-mono" x="668" y="356">settings</text>
-              <text class="t-small" x="668" y="382">camera + recorded time, so</text>
-              <text class="t-small" x="668" y="398">a fix never applies twice</text>
+              <text class="t-label" x="668" y="312">SETTINGS</text>
+              <text class="t-mono" x="668" y="336">settings</text>
+              <text class="t-small" x="668" y="362">base folder, ignored folders,</text>
+              <text class="t-small" x="668" y="378">burst size, assistant access</text>
             </svg>
           </div>
           <figcaption>
-            Suggested albums, event groups and clock suggestions are computed from these tables and cached in memory, not stored. Only the user's decisions
-            about them are stored, kept by photo, so a moved file doesn't bring a dismissed suggestion back.
+            Suggested albums and event groups are computed from these tables and cached in memory, not stored. Only the user's decisions about them are stored,
+            kept by photo, so a moved file doesn't bring a dismissed suggestion back.
           </figcaption>
         </figure>
 

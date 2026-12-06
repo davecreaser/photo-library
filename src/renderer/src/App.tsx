@@ -5,7 +5,6 @@ import type {
   AssistantStatus,
   BestOfSource,
   ProposalShow,
-  ClockSuggestion,
   ContentProgress,
   FaceProgress,
   LibraryInfo,
@@ -31,8 +30,6 @@ import { SelectionBar } from './components/SelectionBar.tsx'
 import { Welcome } from './components/Welcome.tsx'
 import { SuggestionsView, offerMeta, suggestionMeta, type SuggestionNotice } from './components/SuggestionsView.tsx'
 import { DismissedDialog } from './components/DismissedDialog.tsx'
-import { ClockBanner } from './components/ClockBanner.tsx'
-import { CorrectionsDialog } from './components/CorrectionsDialog.tsx'
 import { IgnoredFoldersDialog } from './components/IgnoredFoldersDialog.tsx'
 import { InlineInput } from './components/InlineInput.tsx'
 import { PeopleView } from './components/PeopleView.tsx'
@@ -89,11 +86,9 @@ export function App() {
   const [showDismissed, setShowDismissed] = useState(false)
   const [namingSuggestion, setNamingSuggestion] = useState(false)
   const [emptySuggestionName, setEmptySuggestionName] = useState(false)
-  const [suggestions, setSuggestions] = useState<ClockSuggestion[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
-  const [showCorrections, setShowCorrections] = useState(false)
   const [showIgnored, setShowIgnored] = useState(false)
   const [exportingAlbum, setExportingAlbum] = useState<number | null>(null)
   const [people, setPeople] = useState<Person[]>([])
@@ -129,20 +124,12 @@ export function App() {
       },
       () => setSuggestionsFailed(true)
     )
-    const [lib, a, t, tl, s, pe] = await Promise.all([
-      api.getLibrary(),
-      api.listAlbums(),
-      api.listTags(),
-      api.getTimeline(),
-      api.getClockSuggestions(),
-      api.getPeople()
-    ])
+    const [lib, a, t, tl, pe] = await Promise.all([api.getLibrary(), api.listAlbums(), api.listTags(), api.getTimeline(), api.getPeople()])
     setPeople(pe)
     setLibrary(lib)
     setAlbums(a)
     setTags(t)
     setTimeline(tl)
-    setSuggestions(s)
   }, [])
 
   const refreshAll = useCallback(() => {
@@ -207,7 +194,6 @@ export function App() {
         setViewerIndex(null)
         setShowLean(false)
         setShowAssistant(false)
-        setShowCorrections(false)
         setShowIgnored(false)
         setShowDismissed(false)
         setProposalArrivals((n) => n + 1)
@@ -533,7 +519,6 @@ export function App() {
           }
         }}
         onAlbumsChanged={refreshAll}
-        onShowCorrections={() => setShowCorrections(true)}
         onShowIgnored={() => setShowIgnored(true)}
         onShowBestOf={() => setShowLean(true)}
         assistantStatus={assistantStatus}
@@ -541,21 +526,6 @@ export function App() {
       />
 
       <main className="content">
-        {suggestions.map((s) => (
-          <ClockBanner
-            key={s.key}
-            suggestion={s}
-            onApply={async () => {
-              await api.applyClockSuggestion(s.key)
-              refreshAll()
-            }}
-            onDismiss={async () => {
-              await api.dismissClockSuggestion(s.key)
-              refreshAll()
-            }}
-          />
-        ))}
-
         <div className="content-header">
           <div className="title-block">
             <h1>{title}</h1>
@@ -824,7 +794,6 @@ export function App() {
 
       {showLean && <LeanDialog onClose={() => setShowLean(false)} />}
       {showAssistant && <AssistantDialog status={assistantStatus} onClose={() => setShowAssistant(false)} />}
-      {showCorrections && <CorrectionsDialog onClose={() => setShowCorrections(false)} onChanged={refreshAll} />}
       {showIgnored && <IgnoredFoldersDialog onClose={() => setShowIgnored(false)} onChanged={refreshAll} />}
       {showDismissed && (
         <DismissedDialog

@@ -93,19 +93,6 @@ test('first run: choose a folder, photos appear, private folders and copies are 
   await expect(page.locator('.grid .tile')).toHaveCount(2)
 })
 
-test('the camera clock fix is suggested and corrects dates (inside the app only)', async () => {
-  await chooseLibrary()
-  const banner = page.locator('.banner')
-  await expect(banner).toContainText('FUJIFILM X-T50’s clock looks 1 year behind')
-  await page.locator('.search').fill('august 2025')
-  await expect(page.locator('.grid-meta')).toContainText('0 photos')
-
-  await banner.getByRole('button', { name: 'Fix dates' }).click()
-  await expect(banner).toHaveCount(0)
-  await page.locator('.search').fill('august 2025')
-  await expect(page.locator('.grid .tile')).toHaveCount(4)
-})
-
 test('suggested albums: named folders at any size; small bursts only once the minimum is lowered; combine a split trip', async () => {
   await chooseLibrary()
   await nav('Suggested albums').click()
